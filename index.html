@@ -6,272 +6,520 @@
 <title>Which Ride?</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<meta name="theme-color" content="#1f6f4a">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="theme-color" content="#e4f5ec">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
 <style>
   :root{
-    --bg:#f6f4ef; --card:#fff; --ink:#1b1b1f; --mute:#6b6b73; --line:#e6e2d9;
-    --accent:#1f6f4a; --accent-soft:#e3f1ea; --warn:#a14b00;
+    --g:#12a25a; --g-d:#0b7a42; --g-l:#e1f5ea; --g-m:#bfe8d1;
+    --ink:#0d1f17; --mute:#66786f; --line:#e3ebe6; --bg:#e4f5ec; --white:#fff;
+    --ease:cubic-bezier(.2,.8,.2,1);
+    --font:"Plus Jakarta Sans","Avenir Next",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
   }
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-    padding:max(16px,env(safe-area-inset-top)) 16px max(32px,env(safe-area-inset-bottom))}
-  main{max-width:560px;margin:0 auto}
-  h1{font-size:26px;margin:8px 0 2px;letter-spacing:-.02em}
-  .sub{color:var(--mute);margin:0 0 18px;font-size:14px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
-  label{display:block;font-size:12px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px}
-  .row{display:flex;gap:8px;align-items:stretch}
-  input[type=text],input[type=number]{width:100%;font:inherit;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff}
-  input:focus{outline:2px solid var(--accent);outline-offset:0}
-  button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:#fff;padding:10px 12px}
-  button.primary{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600;width:100%;padding:14px;font-size:17px;margin-top:6px}
-  button:disabled{opacity:.55;cursor:default}
-  .field{margin-bottom:12px}
-  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
-  .chip{font-size:13px;padding:5px 10px;border-radius:99px;background:var(--bg)}
-  .status{font-size:13px;color:var(--mute);margin:4px 2px 12px}
-  .status.err{color:var(--warn)}
-  .svc{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center}
-  .svc.best{border-color:var(--accent);background:var(--accent-soft)}
-  .name{font-weight:700;font-size:17px}
-  .badge{font-size:11px;font-weight:700;background:var(--accent);color:#fff;border-radius:99px;padding:2px 8px;margin-left:6px;vertical-align:2px}
-  .price{font-size:24px;font-weight:700;text-align:right;letter-spacing:-.02em}
-  .price small{display:block;font-size:12px;font-weight:500;color:var(--mute);letter-spacing:0}
-  .meta{grid-column:1/-1;font-size:13px;color:var(--mute)}
-  .actions{grid-column:1/-1;display:flex;gap:8px;align-items:center}
-  .actions input{max-width:130px}
-  a.open{display:inline-block;text-decoration:none;color:var(--ink);border:1px solid var(--line);background:#fff;border-radius:10px;padding:10px 14px;font-weight:600}
-  .types{grid-column:1/-1;font-size:13px;color:var(--mute)}
-  .types span{display:inline-block;margin-right:12px}
-  footer{color:var(--mute);font-size:12px;margin-top:18px}
-  .hidden{display:none}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg)}
+  body{font-family:var(--font);color:var(--ink);font-size:15px;line-height:1.35;-webkit-font-smoothing:antialiased}
+  .app{max-width:520px;margin:0 auto;min-height:100dvh;position:relative;background:var(--bg)}
+
+  /* ---------- map ---------- */
+  .map{position:relative;height:clamp(250px,38vh,360px);overflow:hidden;background:#e4f5ec}
+  .map svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .brand{position:absolute;left:14px;top:max(14px,env(safe-area-inset-top));display:flex;align-items:center;gap:8px;
+    background:var(--ink);color:#fff;border-radius:99px;padding:7px 14px 7px 8px;font-weight:800;font-size:15px;letter-spacing:-.01em;
+    box-shadow:0 6px 18px rgba(13,31,23,.22);z-index:2;animation:drop .7s var(--ease) both}
+  .brand i{width:26px;height:26px;border-radius:50%;background:var(--g);display:grid;place-items:center}
+  .brand svg{position:static;width:16px;height:16px}
+  @keyframes drop{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}}
+
+  .route{fill:none;stroke:var(--g);stroke-width:5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1}
+  .routeBg{fill:none;stroke:#fff;stroke-width:11;stroke-linecap:round;stroke-linejoin:round;opacity:0}
+  .go .route{animation:draw 1.3s var(--ease) .1s forwards}
+  .go .routeBg{opacity:1;transition:opacity .4s}
+  @keyframes draw{to{stroke-dashoffset:0}}
+  .pin{transform-box:fill-box;transform-origin:center;animation:pop .6s var(--ease) both}
+  .pin.drop{animation-delay:.25s}
+  @keyframes pop{from{transform:scale(0)}to{transform:scale(1)}}
+  .pulse{transform-box:fill-box;transform-origin:center;animation:pulse 2.2s ease-out infinite}
+  @keyframes pulse{0%{transform:scale(.5);opacity:.55}100%{transform:scale(2.6);opacity:0}}
+  .tag{opacity:0;transition:opacity .5s .9s}
+  .go .tag{opacity:1}
+  .tripCar{opacity:0;transition:opacity .4s 1.3s}
+  .go .tripCar{opacity:1}
+
+  /* ---------- sheet ---------- */
+  .sheet{position:relative;margin-top:-26px;background:var(--white);border-radius:28px 28px 0 0;padding:10px 16px 28px;
+    min-height:calc(100dvh - clamp(250px,38vh,360px) + 26px);box-shadow:0 -10px 30px rgba(13,31,23,.08);
+    animation:sheetUp .8s var(--ease) both;z-index:1}
+  @keyframes sheetUp{from{transform:translateY(60px);opacity:0}to{transform:none;opacity:1}}
+  .grab{width:42px;height:5px;border-radius:9px;background:var(--line);margin:0 auto 14px}
+  h1{font-size:23px;line-height:1.1;margin:0 0 3px;font-weight:800;letter-spacing:-.03em}
+  .lede{margin:0 0 14px;color:var(--mute);font-size:13.5px}
+
+  .trip{position:relative;overflow:hidden;background:var(--bg);border-radius:18px;padding:6px 0 6px 0;display:grid;grid-template-columns:34px 1fr;margin-bottom:12px}
+  .rail{position:relative}
+  .rail:before{content:"";position:absolute;left:50%;top:30px;bottom:30px;border-left:2px dotted #8fb9a3;transform:translateX(-50%)}
+  .rail .d1,.rail .d2{position:absolute;left:50%;transform:translateX(-50%)}
+  .rail .d1{top:19px;width:12px;height:12px;border-radius:50%;background:var(--g);box-shadow:0 0 0 4px rgba(18,162,90,.2)}
+  .rail .d2{bottom:19px;width:12px;height:12px;border-radius:3px;background:var(--ink)}
+  .fields{display:flex;flex-direction:column}
+  .fld{display:flex;align-items:center;gap:2px;padding:0 8px 0 0;position:relative}
+  .fld + .fld{border-top:1px solid #d3e6db}
+  .fld input{flex:1;min-width:0;font:inherit;font-weight:600;border:0;background:transparent;padding:15px 6px 15px 0;color:var(--ink);text-overflow:ellipsis}
+  .fld input::placeholder{color:#8aa296;font-weight:500}
+  .fld input:focus{outline:none}
+  .fld:focus-within{box-shadow:inset 0 -2px 0 var(--g)}
+  .ib{width:36px;height:36px;border-radius:50%;border:0;background:transparent;display:grid;place-items:center;color:var(--mute);cursor:pointer;transition:background .2s,transform .35s var(--ease),color .2s;flex:none}
+  .ib:hover{background:rgba(13,31,23,.06)} .ib:active{transform:scale(.88)}
+  .ib svg{width:19px;height:19px}
+  .swap{position:absolute;right:46px;top:50%;transform:translateY(-50%);background:var(--white);box-shadow:0 2px 8px rgba(13,31,23,.15);width:34px;height:34px;color:var(--ink);z-index:2}
+  .swap.spin{transform:translateY(-50%) rotate(180deg)}
+  .swap:active{transform:translateY(-50%) scale(.9)}
+
+  .chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 0 12px;margin:0 -16px;padding-left:16px;padding-right:16px}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:none;display:flex;align-items:center;gap:6px;border:1.5px solid var(--line);background:#fff;border-radius:99px;padding:7px 8px 7px 12px;font:inherit;font-weight:600;font-size:13px;cursor:pointer;transition:transform .2s var(--ease),border-color .2s}
+  .chip:active{transform:scale(.95)} .chip:hover{border-color:var(--g)}
+  .chip b{display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--bg);font-size:12px;line-height:1;color:var(--mute)}
+  .chips:empty{display:none}
+
+  .seg{position:relative;display:grid;grid-template-columns:1fr 1fr;background:var(--bg);border-radius:14px;padding:4px;margin-bottom:12px}
+  .seg i{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);background:#fff;border-radius:11px;box-shadow:0 1px 5px rgba(13,31,23,.14);transition:transform .45s var(--ease)}
+  .seg.xl i{transform:translateX(100%)}
+  .seg button{position:relative;z-index:1;border:0;background:transparent;font:inherit;font-weight:700;font-size:13.5px;padding:9px;color:var(--mute);cursor:pointer;transition:color .25s}
+  .seg button.on{color:var(--ink)}
+
+  .cta{position:relative;overflow:hidden;width:100%;border:0;border-radius:16px;background:var(--g);color:#fff;font:inherit;font-weight:800;font-size:17px;padding:16px;
+    display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;box-shadow:0 10px 22px rgba(18,162,90,.35);transition:transform .2s var(--ease),box-shadow .2s,background .2s}
+  .cta:active{transform:scale(.975);box-shadow:0 5px 12px rgba(18,162,90,.35)}
+  .cta svg{width:20px;height:20px;transition:transform .3s var(--ease)} .cta:hover svg{transform:translateX(3px)}
+  .cta:disabled{background:var(--g-d);cursor:default}
+  .cta .sp{display:none;width:20px;height:20px;border:3px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite}
+  .cta.busy .sp{display:block} .cta.busy svg{display:none}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  .status{min-height:20px;margin:10px 2px 0;font-size:12.5px;font-weight:600;color:var(--mute)}
+  .status.err{color:#b4540a}
+
+  /* ---------- results ---------- */
+  .hero{display:none;position:relative;overflow:hidden;background:var(--ink);color:#fff;border-radius:22px;padding:16px 16px 16px;margin:6px 0 12px;animation:rise .6s var(--ease) both}
+  .hero.show{display:block}
+  .hero:before{content:"";position:absolute;right:-40px;top:-50px;width:170px;height:170px;border-radius:50%;background:var(--g);opacity:.9}
+  .hero:after{content:"";position:absolute;right:30px;bottom:-60px;width:110px;height:110px;border-radius:50%;background:#0e5c37;opacity:.9}
+  .hero > *{position:relative;z-index:1}
+  .hero small{display:block;font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#9fd9ba}
+  .hero .big{font-size:30px;font-weight:800;letter-spacing:-.03em;line-height:1.1;margin:4px 0 2px}
+  .hero .save{font-size:13.5px;font-weight:600;color:#d5f1e2}
+  .hero .save b{color:#fff;background:rgba(255,255,255,.16);border-radius:8px;padding:1px 7px}
+
+  .list{display:flex;flex-direction:column;gap:10px}
+  .row{position:relative;background:#fff;border:1.5px solid var(--line);border-radius:20px;padding:13px 14px;
+    display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;align-items:center;
+    animation:rise .55s var(--ease) both;animation-delay:calc(var(--i)*80ms);transition:border-color .3s,background .3s,box-shadow .3s}
+  .list.still .row{animation:none}
+  @keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  .row.best{border-color:var(--g);background:linear-gradient(180deg,#f2fbf6,#e8f8ef);box-shadow:0 8px 22px rgba(18,162,90,.16)}
+  .row.dim{opacity:.55}
+  .badge{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:19px;letter-spacing:-.02em;position:relative;flex:none}
+  .badge svg{position:absolute;right:-5px;bottom:-5px;width:22px;height:22px;background:#fff;border-radius:50%;padding:2px;color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.2)}
+  .nm{display:flex;align-items:center;gap:7px;font-weight:800;font-size:16.5px;letter-spacing:-.01em}
+  .pill{font-size:10px;font-weight:800;letter-spacing:.06em;background:var(--g);color:#fff;border-radius:99px;padding:3px 8px;animation:pop .5s var(--ease) both}
+  .sub{font-size:12.5px;color:var(--mute);font-weight:500;margin-top:1px}
+  .amt{text-align:right}
+  .pr{font-size:23px;font-weight:800;letter-spacing:-.03em;line-height:1.05;font-variant-numeric:tabular-nums}
+  .pr.rng{font-size:19px}
+  .tiny{font-size:11px;color:var(--mute);font-weight:600}
+  .sk{display:inline-block;width:78px;height:22px;border-radius:8px;background:linear-gradient(90deg,#edf3ef 0%,#f8fbf9 50%,#edf3ef 100%);background-size:200% 100%;animation:shim 1.1s linear infinite}
+  @keyframes shim{to{background-position:-200% 0}}
+  .act{grid-column:1/-1;display:flex;align-items:center;gap:8px;margin-top:8px;padding-top:10px;border-top:1px dashed var(--line)}
+  .act .more{margin-left:auto;font-size:11.5px;color:var(--mute);font-weight:600}
+  a.open{display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:var(--ink);background:var(--bg);border-radius:12px;padding:9px 12px;font-weight:700;font-size:13.5px;transition:background .2s,transform .2s var(--ease)}
+  a.open:active{transform:scale(.95)} a.open:hover{background:var(--g-m)}
+  a.open svg{width:15px;height:15px}
+  .noapp{font-size:12.5px;color:var(--mute);font-weight:600}
+  .money{display:flex;align-items:center;gap:2px;background:var(--bg);border-radius:12px;padding:0 10px;border:1.5px solid transparent;transition:border-color .2s,background .2s}
+  .money:focus-within{border-color:var(--g);background:#fff}
+  .money span{font-weight:800;color:var(--mute)}
+  .money input{width:76px;font:inherit;font-weight:800;border:0;background:transparent;padding:9px 0 9px 2px;color:var(--ink)}
+  .money input:focus{outline:none}
+  .money input::placeholder{font-weight:600;color:#9fb2a7}
+  .note{font-size:12px;color:var(--mute);margin:14px 2px 0}
+
+  .recents h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:20px 2px 8px;font-weight:800}
+  .rec{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;background:transparent;font:inherit;padding:10px 4px;border-bottom:1px solid var(--line);cursor:pointer;animation:rise .5s var(--ease) both;animation-delay:calc(var(--i)*60ms)}
+  .rec i{width:34px;height:34px;border-radius:50%;background:var(--bg);display:grid;place-items:center;color:var(--mute);flex:none}
+  .rec i svg{width:17px;height:17px}
+  .rec b{display:block;font-weight:700;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:62vw}
+  .rec span{display:block;font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:62vw}
+  .rec:active{background:var(--bg)}
+
+  .hidden{display:none!important}
+  @media (prefers-reduced-motion:reduce){
+    *,*:before,*:after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}
+    .route{stroke-dashoffset:0} .ambient,.tripCar animateMotion{display:none}
+  }
 </style>
 </head>
 <body>
-<main>
-  <h1>Which ride?</h1>
-  <p class="sub">Lyft is priced live. For the others, tap Open, read the price in their app, and type it in.</p>
+<div class="app" id="app">
 
-  <div class="card">
-    <div class="field">
-      <label for="from">Pickup</label>
-      <div class="row">
-        <input id="from" type="text" placeholder="Address or place" autocomplete="off">
-        <button id="loc" type="button" title="Use my location" aria-label="Use my location">📍</button>
+  <header class="map" id="map" aria-hidden="true">
+    <div class="brand"><i><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16l1.6-5A2 2 0 0 1 8.5 9.6h7a2 2 0 0 1 1.9 1.4L19 16"/><rect x="3.5" y="15" width="17" height="4.5" rx="2"/><path d="M7 19.5v1.5M17 19.5v1.5"/></svg></i>Which Ride</div>
+    <svg viewBox="0 0 400 340" preserveAspectRatio="xMidYMid slice" id="mapsvg">
+      <defs>
+        <symbol id="car" viewBox="-12 -7 24 14" overflow="visible"><rect x="-11" y="-6" width="22" height="12" rx="5" fill="#0d1f17"/><rect x="-2" y="-4.6" width="8" height="9.2" rx="2.4" fill="#a4e6c4"/><rect x="-8.5" y="-4" width="4" height="8" rx="1.5" fill="#35514a"/><rect x="9" y="-5" width="2" height="2.4" rx="1" fill="#ffe27a"/><rect x="9" y="2.6" width="2" height="2.4" rx="1" fill="#ffe27a"/></symbol>
+        <symbol id="carL" viewBox="-12 -7 24 14" overflow="visible"><rect x="-11" y="-6" width="22" height="12" rx="5" fill="#fff" stroke="#b7d4c4" stroke-width="1.2"/><rect x="-2" y="-4.6" width="8" height="9.2" rx="2.4" fill="#cfe5da"/><rect x="9" y="-5" width="2" height="2.4" rx="1" fill="#ffd25a"/><rect x="9" y="2.6" width="2" height="2.4" rx="1" fill="#ffd25a"/></symbol>
+      </defs>
+      <rect width="400" height="340" fill="#e4f5ec"/>
+      <path d="M-10 262 C 60 232, 120 300, 200 286 S 330 250, 410 278 V350 H-10Z" fill="#c9e6f2"/>
+      <rect x="180" y="38" width="110" height="82" rx="20" fill="#c7ebd4"/>
+      <rect x="22" y="40" width="70" height="60" rx="14" fill="#d3eedd"/>
+      <g stroke="#fff" fill="none" stroke-linecap="round">
+        <path d="M-10 150H410" stroke-width="15"/><path d="M-10 70H410" stroke-width="9"/><path d="M-10 222H410" stroke-width="9"/>
+        <path d="M92 -10V350" stroke-width="15"/><path d="M160 -10V350" stroke-width="9"/><path d="M260 -10V350" stroke-width="15"/><path d="M340 -10V350" stroke-width="9"/>
+        <path d="M-10 330L170 190 410 20" stroke-width="7" opacity=".8"/>
+      </g>
+      <g fill="#a3bdb0" font-family="Plus Jakarta Sans,sans-serif" font-weight="700" font-size="8.5" letter-spacing=".04em">
+        <text x="300" y="146">MAIN ST</text><text x="14" y="66">TRAVIS ST</text><text x="40" y="218">FANNIN ST</text>
+        <text transform="translate(88 300) rotate(-90)">BAGBY ST</text><text transform="translate(257 330) rotate(-90)">SMITH ST</text>
+        <text x="196" y="82" fill="#7fae95">PARK</text><text x="132" y="318" fill="#7fb6cf">BAYOU</text>
+      </g>
+      <g class="ambient">
+        <g><use href="#carL" width="24" height="14" x="-12" y="-7"/><animateMotion dur="11s" repeatCount="indefinite" rotate="auto" path="M-30 150H430"/></g>
+        <g><use href="#carL" width="24" height="14" x="-12" y="-7"/><animateMotion dur="13s" begin="-5s" repeatCount="indefinite" rotate="auto" path="M430 222H-30"/></g>
+        <g><use href="#carL" width="24" height="14" x="-12" y="-7"/><animateMotion dur="12s" begin="-3s" repeatCount="indefinite" rotate="auto" path="M160 -30V370"/></g>
+        <g><use href="#carL" width="24" height="14" x="-12" y="-7"/><animateMotion dur="15s" begin="-9s" repeatCount="indefinite" rotate="auto" path="M340 370V-30"/></g>
+      </g>
+      <path id="routePath" class="routeBg" d="M92 252V166Q92 150 108 150H244Q260 150 260 134V92" pathLength="1"/>
+      <path class="route" d="M92 252V166Q92 150 108 150H244Q260 150 260 134V92" pathLength="1"/>
+      <g class="tripCar"><g><use href="#car" width="24" height="14" x="-12" y="-7"/><animateMotion dur="6.5s" repeatCount="indefinite" rotate="auto"><mpath href="#routePath"/></animateMotion></g></g>
+      <g transform="translate(92 252)"><circle class="pulse" r="9" fill="#12a25a"/><g class="pin"><circle r="9" fill="#fff"/><circle r="6" fill="#12a25a"/></g></g>
+      <g transform="translate(260 92)"><g class="pin drop"><rect x="-9" y="-9" width="18" height="18" rx="5" fill="#fff"/><rect x="-6" y="-6" width="12" height="12" rx="3" fill="#0d1f17"/></g></g>
+      <g class="tag" id="tagA"><rect id="tagAr" x="104" y="262" rx="9" height="20" width="70" fill="#0d1f17"/><text id="tagAt" x="112" y="276" font-size="10.5" font-weight="700" fill="#fff" font-family="Plus Jakarta Sans,sans-serif"></text></g>
+      <g class="tag" id="tagB"><rect id="tagBr" x="150" y="52" rx="9" height="20" width="70" fill="#fff" stroke="#0d1f17" stroke-width="1.4"/><text id="tagBt" x="158" y="66" font-size="10.5" font-weight="700" fill="#0d1f17" font-family="Plus Jakarta Sans,sans-serif"></text></g>
+    </svg>
+  </header>
+
+  <main class="sheet">
+    <div class="grab"></div>
+    <h1>Where are you headed?</h1>
+    <p class="lede">One search, every ride. Lyft is priced live; add the others and the cheapest wins.</p>
+
+    <div class="trip">
+      <div class="rail"><span class="d1"></span><span class="d2"></span></div>
+      <div class="fields">
+        <div class="fld">
+          <input id="from" type="text" placeholder="Pickup location" autocomplete="off" aria-label="Pickup">
+          <button class="ib" id="loc" type="button" aria-label="Use my location"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+          <button class="ib" id="saveFrom" type="button" aria-label="Save pickup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z"/></svg></button>
+        </div>
+        <div class="fld">
+          <input id="to" type="text" placeholder="Drop-off location" autocomplete="off" aria-label="Drop-off">
+          <button class="ib" id="saveTo" type="button" aria-label="Save drop-off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z"/></svg></button>
+        </div>
+        <button class="ib swap" id="swap" type="button" aria-label="Swap pickup and drop-off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4v14M4 14l4 4 4-4M16 20V6M12 10l4-4 4 4"/></svg></button>
       </div>
-      <div class="chips" id="fromChips"></div>
     </div>
-    <div class="field">
-      <label for="to">Drop-off</label>
-      <input id="to" type="text" placeholder="Address or place" autocomplete="off">
-      <div class="chips" id="toChips"></div>
-    </div>
-    <div class="row">
-      <button id="saveFrom" type="button">Save pickup</button>
-      <button id="saveTo" type="button">Save drop-off</button>
-      <button id="swap" type="button">⇅ Swap</button>
-    </div>
-    <button id="go" class="primary" type="button">Compare prices</button>
-  </div>
 
-  <div id="status" class="status"></div>
-  <div id="results"></div>
+    <div class="chips" id="chips"></div>
 
-  <footer>Waymo only serves part of the inner loop, and prices change by the minute. Lyft shows its estimated range; type in the others at the time you check them.</footer>
-</main>
+    <div class="seg" id="seg" role="tablist" aria-label="Ride size">
+      <i></i>
+      <button type="button" class="on" data-t="std" role="tab" aria-selected="true">Standard</button>
+      <button type="button" data-t="xl" role="tab" aria-selected="false">XL · 6 seats</button>
+    </div>
+
+    <button class="cta" id="go" type="button"><span id="goTxt">Compare prices</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span class="sp"></span></button>
+    <div class="status" id="status" role="status" aria-live="polite"></div>
+
+    <section class="hero" id="hero" aria-live="polite"></section>
+    <div class="list" id="list"></div>
+    <p class="note hidden" id="note">Lyft is compared at the middle of its estimated range. Prices change by the minute, so type the others in right after you check them. Waymo only serves part of the inner loop.</p>
+
+    <section class="recents" id="recents"></section>
+  </main>
+</div>
 
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
-  const SERVICES = [
-    { id: 'uber',    name: 'Uber' },
-    { id: 'waymo',   name: 'Waymo' },
-    { id: 'empower', name: 'Empower' },
-  ];
-  const state = { from: null, to: null, lyft: null, lyftStatus: 'idle', manual: {}, checkedAt: null };
+  const SVG_ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M9 7h8v8"/></svg>';
+  const SVG_CLOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
+  const SVG_BOLT = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.5 3 6 13.5h5L10 21l8-11h-5z"/></svg>';
+  const SVC = {
+    lyft:    { name: 'Lyft',    xl: 'Lyft XL',   letter: 'L', color: '#e0319d', live: true },
+    uber:    { name: 'Uber',    xl: 'Uber XL',   letter: 'U', color: '#0d1f17' },
+    waymo:   { name: 'Waymo',   xl: null,        letter: 'W', color: '#0f9aa6', only: 'Standard only' },
+    empower: { name: 'Empower', xl: 'Empower XL', letter: 'E', color: '#e8892b' },
+  };
+  const ORDER = ['lyft', 'uber', 'waymo', 'empower'];
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const state = { from: null, to: null, lyft: null, lyftStatus: 'idle', tier: 'std', manual: { std: {}, xl: {} },
+    searched: false, first: true, counted: new Set(), busy: false };
 
-  // ---------- saved places ----------
-  const load = () => { try { return JSON.parse(localStorage.getItem('rc_places') || '[]'); } catch { return []; } };
-  const store = (v) => { try { localStorage.setItem('rc_places', JSON.stringify(v)); } catch {} };
+  // ---------- storage ----------
+  const ls = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+  const lset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+  // ---------- helpers ----------
+  const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const money = (n) => '$' + n.toFixed(2).replace(/\.00$/, '');
+  const say = (msg, err) => { const s = $('status'); s.textContent = msg; s.className = 'status' + (err ? ' err' : ''); };
+  const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch {} };
+
+  function countUp(el, to, fmt) {
+    if (reduce) { el.textContent = fmt(to); return; }
+    const t0 = performance.now(), dur = 700;
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      el.textContent = fmt(to * e);
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  // ---------- map labels ----------
+  function setTag(id, text) {
+    const t = $(id + 't'), r = $(id + 'r');
+    const s = text.length > 22 ? text.slice(0, 21) + '…' : text;
+    t.textContent = s; r.setAttribute('width', Math.round(s.length * 6 + 18));
+  }
+  function startRoute() {
+    const svg = $('mapsvg'); svg.classList.remove('go'); void svg.getBoundingClientRect(); svg.classList.add('go');
+  }
+
+  // ---------- saved places and recents ----------
   function renderChips() {
-    for (const [wrap, input] of [['fromChips', 'from'], ['toChips', 'to']]) {
-      const el = $(wrap); el.textContent = '';
-      for (const p of load()) {
-        const b = document.createElement('button');
-        b.className = 'chip'; b.type = 'button'; b.textContent = p.label;
-        b.onclick = () => { $(input).value = p.label; state[input] = p; };
-        b.oncontextmenu = (e) => { e.preventDefault(); store(load().filter((x) => x.label !== p.label)); renderChips(); };
-        el.appendChild(b);
-      }
+    const el = $('chips'); el.textContent = '';
+    for (const p of ls('rc_places', [])) {
+      const b = h('button', 'chip'); b.type = 'button';
+      b.append(h('span', null, p.label.length > 26 ? p.label.slice(0, 25) + '…' : p.label));
+      const x = h('b', null, '×'); x.title = 'Remove'; x.setAttribute('aria-label', 'Remove ' + p.label);
+      x.onclick = (e) => { e.stopPropagation(); lset('rc_places', ls('rc_places', []).filter((q) => q.label !== p.label)); renderChips(); };
+      b.append(x);
+      b.onclick = () => {
+        const target = document.activeElement && document.activeElement.id === 'to' ? 'to' : (!$('from').value ? 'from' : 'to');
+        $(target).value = p.label; state[target] = p;
+      };
+      el.appendChild(b);
     }
   }
-  async function savePlace(inputId) {
-    const text = $(inputId).value.trim();
-    if (!text) return;
-    const place = state[inputId] && state[inputId].label === text ? state[inputId] : await geocode(text);
+  async function savePlace(id) {
+    const text = $(id).value.trim(); if (!text) return;
+    const place = state[id] && state[id].label === text ? state[id] : await geocode(text);
     if (!place) return say('Could not find that address to save.', true);
-    const list = load().filter((x) => x.label !== place.label);
-    list.push(place); store(list); renderChips();
-    say(`Saved "${place.label}". Long-press a saved place to remove it.`);
+    lset('rc_places', [...ls('rc_places', []).filter((x) => x.label !== place.label), place]); renderChips();
+    say('Saved. Tap a saved place to fill the next empty field.'); buzz(12);
+  }
+  function pushRecent(from, to) {
+    const rec = [{ from, to }, ...ls('rc_recent', []).filter((r) => !(r.from.label === from.label && r.to.label === to.label))].slice(0, 5);
+    lset('rc_recent', rec);
+  }
+  function renderRecents() {
+    const el = $('recents'); el.textContent = '';
+    const rec = ls('rc_recent', []);
+    if (state.searched || !rec.length) return;
+    el.className = 'recents'; el.appendChild(h('h2', null, 'Recent trips'));
+    rec.forEach((r, i) => {
+      const b = h('button', 'rec'); b.type = 'button'; b.style.setProperty('--i', i);
+      const ic = h('i'); ic.innerHTML = SVG_CLOCK;
+      const tx = h('div'); tx.append(h('b', null, r.to.label), h('span', null, 'from ' + r.from.label));
+      b.append(ic, tx);
+      b.onclick = () => { $('from').value = r.from.label; $('to').value = r.to.label; state.from = r.from; state.to = r.to; compare(); };
+      el.appendChild(b);
+    });
   }
 
   // ---------- geocoding (OpenStreetMap Nominatim, biased to Houston) ----------
   async function geocode(q) {
-    const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=us' +
-      '&viewbox=-96.2,30.3,-94.7,29.2&q=' + encodeURIComponent(q);
+    const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=us&viewbox=-96.2,30.3,-94.7,29.2&q=' + encodeURIComponent(q);
     const res = await fetch(url, { headers: { Accept: 'application/json' } });
     if (!res.ok) return null;
     const data = await res.json();
-    if (!data.length) return null;
-    return { label: q, lat: Number(data[0].lat), lng: Number(data[0].lon) };
+    return data.length ? { label: q, lat: Number(data[0].lat), lng: Number(data[0].lon) } : null;
   }
-
   $('loc').onclick = () => {
     if (!navigator.geolocation) return say('Location is not available here.', true);
-    say('Getting your location…');
+    say('Finding you…');
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        state.from = { label: 'My location', lat: pos.coords.latitude, lng: pos.coords.longitude };
-        $('from').value = 'My location'; say('');
-      },
-      () => say('Location permission was denied.', true),
-      { enableHighAccuracy: true, timeout: 10000 }
-    );
+      (pos) => { state.from = { label: 'My location', lat: pos.coords.latitude, lng: pos.coords.longitude }; $('from').value = 'My location'; say(''); buzz(10); },
+      () => say('Location permission was denied.', true), { enableHighAccuracy: true, timeout: 10000 });
   };
 
-  // ---------- helpers ----------
-  function say(msg, isErr) { const s = $('status'); s.textContent = msg; s.className = 'status' + (isErr ? ' err' : ''); }
-  const money = (n) => '$' + n.toFixed(2).replace(/\.00$/, '');
-  const timeStr = (d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-
-  function links(from, to) {
-    const f = `${from.lat},${from.lng}`;
-    return {
-      uber: `https://m.uber.com/ul/?action=setPickup&pickup[latitude]=${from.lat}&pickup[longitude]=${from.lng}` +
-            `&dropoff[latitude]=${to.lat}&dropoff[longitude]=${to.lng}`,
-      lyft: `https://lyft.com/ride?id=lyft&pickup[latitude]=${from.lat}&pickup[longitude]=${from.lng}` +
-            `&destination[latitude]=${to.lat}&destination[longitude]=${to.lng}`,
-    };
-  }
+  // ---------- links ----------
+  const links = (f, t) => ({
+    uber: `https://m.uber.com/ul/?action=setPickup&pickup[latitude]=${f.lat}&pickup[longitude]=${f.lng}&dropoff[latitude]=${t.lat}&dropoff[longitude]=${t.lng}`,
+    lyft: `https://lyft.com/ride?id=lyft&pickup[latitude]=${f.lat}&pickup[longitude]=${f.lng}&destination[latitude]=${t.lat}&destination[longitude]=${t.lng}`,
+  });
 
   // ---------- compare ----------
   async function compare() {
-    const fromText = $('from').value.trim(), toText = $('to').value.trim();
-    if (!fromText || !toText) return say('Enter a pickup and a drop-off.', true);
-    $('go').disabled = true; say('Finding addresses…'); $('results').textContent = '';
+    if (state.busy) return;
+    const ft = $('from').value.trim(), tt = $('to').value.trim();
+    if (!ft || !tt) { say('Add a pickup and a drop-off first.', true); (ft ? $('to') : $('from')).focus(); return; }
+    state.busy = true; $('go').disabled = true; $('go').classList.add('busy'); $('goTxt').textContent = 'Finding rides…'; say('');
     try {
-      if (!state.from || state.from.label !== fromText) state.from = await geocode(fromText);
-      if (!state.to || state.to.label !== toText) state.to = await geocode(toText);
+      if (!state.from || state.from.label !== ft) state.from = await geocode(ft);
+      if (!state.to || state.to.label !== tt) state.to = await geocode(tt);
       if (!state.from || !state.to) { say('Could not find one of those addresses. Try adding the city or zip.', true); return; }
 
-      state.manual = {}; state.lyft = null; state.lyftStatus = 'loading';
-      state.checkedAt = new Date();
-      render();
-      say('Checking Lyft…');
+      pushRecent(state.from, state.to);
+      state.manual = { std: {}, xl: {} }; state.lyft = null; state.lyftStatus = 'loading'; state.counted = new Set();
+      state.searched = true; state.first = true;
+      setTag('tagA', state.from.label); setTag('tagB', state.to.label); startRoute();
+      renderRecents(); render();
+      $('list').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+
       try {
         const q = new URLSearchParams({ slat: state.from.lat, slng: state.from.lng, elat: state.to.lat, elng: state.to.lng });
         const res = await fetch('/api/lyft?' + q);
         if (res.status === 501) state.lyftStatus = 'unconfigured';
         else if (!res.ok) state.lyftStatus = 'error';
-        else { state.lyft = await res.json(); state.lyftStatus = 'ok'; state.checkedAt = new Date(state.lyft.fetchedAt); }
+        else { state.lyft = await res.json(); state.lyftStatus = 'ok'; }
       } catch { state.lyftStatus = 'error'; }
-      say(state.lyftStatus === 'ok' ? `Lyft checked at ${timeStr(state.checkedAt)}.` :
-          state.lyftStatus === 'unconfigured' ? 'Lyft live pricing is not set up yet; type its price in below.' :
-          'Could not reach Lyft pricing; type its price in below.', state.lyftStatus !== 'ok');
-      render();
-    } finally { $('go').disabled = false; }
+      say(state.lyftStatus === 'ok' ? '' : state.lyftStatus === 'unconfigured' ? 'Live Lyft pricing is off, so add its price below too.' : 'Could not reach Lyft pricing, so add its price below.', state.lyftStatus !== 'ok');
+      render(); buzz(18);
+    } catch { say('Something went wrong looking that up. Try again.', true); }
+    finally { state.busy = false; $('go').disabled = false; $('go').classList.remove('busy'); $('goTxt').textContent = 'Compare again'; }
   }
 
-  function lyftEntry() {
-    if (state.lyftStatus === 'ok' && state.lyft) {
-      const std = state.lyft.estimates.find((e) => e.type === 'lyft') || state.lyft.estimates[0];
-      if (std) return { price: (std.min + std.max) / 2, min: std.min, max: std.max, live: true, std };
+  // ---------- model ----------
+  function entry(id) {
+    const tier = state.tier;
+    if (id === 'lyft' && state.lyftStatus === 'ok' && state.lyft) {
+      const e = state.lyft.estimates.find((x) => x.type === (tier === 'xl' ? 'lyft_xl' : 'lyft'));
+      if (e) return { price: (e.min + e.max) / 2, min: e.min, max: e.max, live: true, e };
     }
-    const m = state.manual.lyft;
+    const m = state.manual[tier][id];
     return m ? { price: m, live: false } : null;
   }
 
+  // ---------- render ----------
   function render() {
-    const out = $('results'); out.textContent = '';
-    if (!state.from || !state.to) return;
-    const L = links(state.from, state.to);
-    const rows = [];
-    const ly = lyftEntry();
-    rows.push({ id: 'lyft', name: 'Lyft', entry: ly, href: L.lyft, live: state.lyftStatus === 'ok', loading: state.lyftStatus === 'loading' });
-    for (const s of SERVICES) {
-      const v = state.manual[s.id];
-      rows.push({ id: s.id, name: s.name, entry: v ? { price: v, live: false } : null, href: L[s.id] || null });
-    }
+    const list = $('list'), hero = $('hero');
+    if (!state.searched) { list.textContent = ''; hero.className = 'hero'; $('note').classList.add('hidden'); return; }
+    const tier = state.tier, L = links(state.from, state.to);
+
+    // FLIP: remember where rows were
+    const before = {};
+    list.querySelectorAll('.row').forEach((r) => { before[r.dataset.id] = r.getBoundingClientRect().top; });
+
+    const rows = ORDER.map((id) => {
+      const s = SVC[id];
+      const unavailable = tier === 'xl' && !s.xl;
+      return { id, s, unavailable, entry: unavailable ? null : entry(id), loading: id === 'lyft' && state.lyftStatus === 'loading' };
+    });
     const priced = rows.filter((r) => r.entry).sort((a, b) => a.entry.price - b.entry.price);
-    const bestId = priced.length >= 2 ? priced[0].id : null;
-    const order = [...priced, ...rows.filter((r) => !r.entry)];
+    const best = priced.length >= 2 ? priced[0] : null;
+    const order = [...priced, ...rows.filter((r) => !r.entry && !r.unavailable), ...rows.filter((r) => r.unavailable)];
 
-    for (const r of order) {
-      const card = document.createElement('div');
-      card.className = 'card svc' + (r.id === bestId ? ' best' : '');
+    // hero
+    hero.textContent = '';
+    if (best) {
+      const next = priced[1], saved = next.entry.price - best.entry.price;
+      hero.className = 'hero show';
+      hero.append(h('small', null, 'Your best pick'));
+      const big = h('div', 'big'); big.textContent = `${tier === 'xl' && best.s.xl ? best.s.xl : best.s.name} · `; const bp = h('span', null, money(best.entry.price)); big.appendChild(bp);
+      const sv = h('div', 'save'); sv.append('That is ', h('b', null, saved >= 0.005 ? money(saved) + ' less' : 'the same'), ` than ${next.s.name}`);
+      hero.append(big, sv);
+      const key = 'hero:' + best.id + best.entry.price;
+      if (!state.counted.has(key)) { state.counted.add(key); countUp(bp, best.entry.price, money); }
+    } else if (priced.length === 1 && state.lyftStatus !== 'loading') {
+      hero.className = 'hero show';
+      hero.append(h('small', null, priced[0].s.name + ' so far'), h('div', 'big', priced[0].entry.live ? `${money(priced[0].entry.min)}–${money(priced[0].entry.max)}` : money(priced[0].entry.price)),
+        h('div', 'save', 'Add another price below to see which ride wins.'));
+    } else hero.className = 'hero';
 
-      const name = document.createElement('div'); name.className = 'name'; name.textContent = r.name;
-      if (r.id === bestId) { const b = document.createElement('span'); b.className = 'badge'; b.textContent = 'CHEAPEST'; name.appendChild(b); }
-      card.appendChild(name);
+    // rows
+    list.textContent = ''; list.classList.toggle('still', !state.first);
+    order.forEach((r, i) => {
+      const { id, s, entry: en } = r;
+      const row = h('article', 'row' + (best && best.id === id ? ' best' : '') + (r.unavailable ? ' dim' : '')); row.dataset.id = id; row.style.setProperty('--i', i);
+      const badge = h('div', 'badge', s.letter); badge.style.background = s.color;
+      if (id === 'lyft' && en && en.live) { const b = h('span'); b.innerHTML = SVG_BOLT; badge.appendChild(b.firstChild); }
+      const info = h('div'); const nm = h('div', 'nm', tier === 'xl' && s.xl ? s.xl : s.name);
+      if (best && best.id === id) nm.appendChild(h('span', 'pill', 'CHEAPEST'));
+      const sub = h('div', 'sub');
+      if (r.unavailable) sub.textContent = s.only;
+      else if (r.loading) sub.textContent = 'Checking live price…';
+      else if (en && en.live) {
+        const bits = []; const e = en.e;
+        if (e.miles) bits.push(e.miles.toFixed(1) + ' mi'); if (e.seconds) bits.push(Math.round(e.seconds / 60) + ' min');
+        if (e.surgePct && e.surgePct !== '0%') bits.push('Prime Time +' + e.surgePct);
+        sub.textContent = bits.length ? 'Live · ' + bits.join(' · ') : 'Live estimate';
+      } else if (en) sub.textContent = 'Price you entered';
+      else sub.textContent = 'Open the app, then add its price';
+      info.append(nm, sub);
 
-      const price = document.createElement('div'); price.className = 'price';
-      if (r.entry) {
-        if (r.entry.live) {
-          price.textContent = `${money(r.entry.min)}–${money(r.entry.max)}`;
-          const sm = document.createElement('small'); sm.textContent = 'live estimate'; price.appendChild(sm);
+      const amt = h('div', 'amt');
+      if (r.loading) amt.appendChild(h('span', 'sk'));
+      else if (en) {
+        const pr = h('div', 'pr' + (en.live ? ' rng' : ''));
+        const key = id + ':' + tier + ':' + en.price;
+        const fmt = en.live ? (v) => '' : null;
+        if (en.live) {
+          const f = (k) => `${money(en.min * k)}–${money(en.max * k)}`;
+          if (!state.counted.has(key)) { state.counted.add(key); pr.textContent = f(0); countUp({ set textContent(v) { pr.textContent = v; } }, 1, (k) => f(k)); } else pr.textContent = f(1);
         } else {
-          price.textContent = money(r.entry.price);
-          const sm = document.createElement('small'); sm.textContent = 'entered by you'; price.appendChild(sm);
+          if (!state.counted.has(key)) { state.counted.add(key); pr.textContent = money(0); countUp(pr, en.price, money); } else pr.textContent = money(en.price);
         }
-      } else {
-        price.textContent = r.loading ? '…' : '—';
-      }
-      card.appendChild(price);
+        amt.append(pr, h('div', 'tiny', en.live ? 'estimated range' : 'entered'));
+      } else amt.appendChild(h('div', 'pr', r.unavailable ? '' : '—'));
 
-      if (r.id === 'lyft' && r.entry && r.entry.live) {
-        const std = r.entry.std;
-        const meta = document.createElement('div'); meta.className = 'meta';
-        const bits = [];
-        if (std.miles) bits.push(`${std.miles.toFixed(1)} mi`);
-        if (std.seconds) bits.push(`${Math.round(std.seconds / 60)} min`);
-        if (std.surgePct && std.surgePct !== '0%') bits.push(`Prime Time +${std.surgePct}`);
-        meta.textContent = bits.join(' · ');
-        if (bits.length) card.appendChild(meta);
-        const others = state.lyft.estimates.filter((e) => e !== std);
-        if (others.length) {
-          const t = document.createElement('div'); t.className = 'types';
-          for (const e of others) { const s = document.createElement('span'); s.textContent = `${e.name} ${money(e.min)}–${money(e.max)}`; t.appendChild(s); }
-          card.appendChild(t);
-        }
-      }
+      row.append(badge, info, amt);
 
-      const actions = document.createElement('div'); actions.className = 'actions';
-      if (r.href) { const a = document.createElement('a'); a.className = 'open'; a.href = r.href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = `Open ${r.name}`; actions.appendChild(a); }
-      else { const note = document.createElement('span'); note.className = 'meta'; note.textContent = `Open the ${r.name} app`; actions.appendChild(note); }
-      if (!(r.id === 'lyft' && r.entry && r.entry.live)) {
-        const inp = document.createElement('input'); inp.type = 'number'; inp.inputMode = 'decimal'; inp.step = '0.01'; inp.min = '0';
-        inp.placeholder = 'Price $'; inp.setAttribute('aria-label', `${r.name} price`);
-        if (state.manual[r.id]) inp.value = state.manual[r.id];
-        inp.onchange = () => { const n = parseFloat(inp.value); if (n > 0) state.manual[r.id] = n; else delete state.manual[r.id]; render(); };
-        actions.appendChild(inp);
+      if (!r.unavailable) {
+        const act = h('div', 'act');
+        const href = id === 'lyft' ? L.lyft : id === 'uber' ? L.uber : null;
+        if (href) { const a = h('a', 'open'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.append('Open ' + s.name); const sp = h('span'); sp.innerHTML = SVG_ARROW; a.appendChild(sp.firstChild); act.appendChild(a); }
+        else act.appendChild(h('span', 'noapp', 'Open the ' + s.name + ' app'));
+        if (!(en && en.live)) {
+          const wrap = h('label', 'money'); wrap.append(h('span', null, '$'));
+          const inp = document.createElement('input'); inp.type = 'number'; inp.inputMode = 'decimal'; inp.step = '0.01'; inp.min = '0'; inp.placeholder = '0.00';
+          inp.setAttribute('aria-label', s.name + ' price');
+          if (state.manual[tier][id]) inp.value = state.manual[tier][id];
+          inp.onchange = () => { const n = parseFloat(inp.value); if (n > 0) state.manual[tier][id] = n; else delete state.manual[tier][id]; state.first = false; render(); buzz(8); };
+          wrap.appendChild(inp); act.appendChild(wrap);
+        } else act.appendChild(h('span', 'more', 'Live from Lyft'));
+        row.appendChild(act);
       }
-      card.appendChild(actions);
-      out.appendChild(card);
+      list.appendChild(row);
+    });
+    $('note').classList.remove('hidden');
+
+    // FLIP: slide rows from old to new positions
+    if (!state.first && !reduce) {
+      list.querySelectorAll('.row').forEach((r) => {
+        const old = before[r.dataset.id]; if (old == null) return;
+        const d = old - r.getBoundingClientRect().top; if (!d) return;
+        r.style.transition = 'none'; r.style.transform = `translateY(${d}px)`;
+        requestAnimationFrame(() => requestAnimationFrame(() => { r.style.transition = 'transform .6s cubic-bezier(.2,.8,.2,1), border-color .3s, background .3s, box-shadow .3s'; r.style.transform = ''; }));
+      });
     }
+    if (state.lyftStatus !== 'loading') state.first = false;
   }
 
+  // ---------- wiring ----------
   $('go').onclick = compare;
-  $('swap').onclick = () => { [$('from').value, $('to').value] = [$('to').value, $('from').value]; [state.from, state.to] = [state.to, state.from]; };
+  $('swap').onclick = () => {
+    const b = $('swap'); b.classList.toggle('spin');
+    [$('from').value, $('to').value] = [$('to').value, $('from').value]; [state.from, state.to] = [state.to, state.from]; buzz(8);
+  };
   $('saveFrom').onclick = () => savePlace('from');
   $('saveTo').onclick = () => savePlace('to');
+  $('seg').querySelectorAll('button').forEach((b) => b.onclick = () => {
+    state.tier = b.dataset.t; $('seg').classList.toggle('xl', state.tier === 'xl');
+    $('seg').querySelectorAll('button').forEach((x) => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', on); });
+    state.first = false; render(); buzz(8);
+  });
   for (const id of ['from', 'to']) {
     $(id).addEventListener('input', () => { state[id] = null; });
-    $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') compare(); });
+    $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.target.blur(); compare(); } });
   }
-  renderChips();
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
-  // exposed for testing
-  window.__rc = { state, render, lyftEntry };
+  renderChips(); renderRecents();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  window.__rc = { state, render };
 })();
 </script>
 </body>
