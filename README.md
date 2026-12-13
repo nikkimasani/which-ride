@@ -9,10 +9,10 @@ One screen to compare Lyft (live), Uber, Waymo and Empower for a trip.
 
 ## Turn on live Lyft prices
 1. Create an app at https://www.lyft.com/developers and copy the Client ID and Client Secret.
-2. In Cloudflare Pages, add environment variables `LYFT_CLIENT_ID` and `LYFT_CLIENT_SECRET`.
+2. In Vercel, add environment variables `LYFT_CLIENT_ID` and `LYFT_CLIENT_SECRET`.
 3. Redeploy.
 
 Without them the app still works; Lyft just becomes a typed-in price too.
 
 ## Deploy
-Cloudflare Pages, build command none, output directory `/`. `functions/api/lyft.js` is picked up automatically.
+Vercel: import the repo, no build settings. `api/lyft.js` is the serverless function. Set the env vars above in Project Settings.
