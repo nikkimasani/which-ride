@@ -316,8 +316,8 @@
   function initMap() {
     if (!window.L) { $('mapWrap').classList.add('nomap'); return; }
     map = L.map('lmap', { zoomControl: false, attributionControl: false }).setView(HOU, 12);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-      { subdomains: 'abcd', maxZoom: 19, attribution: '&copy; OpenStreetMap &copy; CARTO' }).addTo(map);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
     L.control.attribution({ position: 'topright', prefix: false }).addTo(map);
     map.on('click', (e) => dropPin(e.latlng));
   }
@@ -432,7 +432,7 @@
       setPoint('from', place); say(''); buzz(12);
       if (!state.to) $('to').focus();
       const name = await reverse(lat, lng);
-      if (name && state.from === place) { place.label = name; $('from').value = name; placeMarker('from'); }
+      if (name && state.from === place) { place.label = 'My location (near ' + name.split(',')[0] + ')'; $('from').value = place.label; placeMarker('from'); }
     }, () => { $('fab').classList.remove('busy'); say('Location permission was denied. Search an address or tap the map instead.', true); },
     { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
   }
