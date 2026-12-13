@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Which Ride?</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#1f6f4a">
+<style>
+  :root{
+    --bg:#f6f4ef; --card:#fff; --ink:#1b1b1f; --mute:#6b6b73; --line:#e6e2d9;
+    --accent:#1f6f4a; --accent-soft:#e3f1ea; --warn:#a14b00;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    padding:max(16px,env(safe-area-inset-top)) 16px max(32px,env(safe-area-inset-bottom))}
+  main{max-width:560px;margin:0 auto}
+  h1{font-size:26px;margin:8px 0 2px;letter-spacing:-.02em}
+  .sub{color:var(--mute);margin:0 0 18px;font-size:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+  label{display:block;font-size:12px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px}
+  .row{display:flex;gap:8px;align-items:stretch}
+  input[type=text],input[type=number]{width:100%;font:inherit;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+  input:focus{outline:2px solid var(--accent);outline-offset:0}
+  button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:#fff;padding:10px 12px}
+  button.primary{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600;width:100%;padding:14px;font-size:17px;margin-top:6px}
+  button:disabled{opacity:.55;cursor:default}
+  .field{margin-bottom:12px}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+  .chip{font-size:13px;padding:5px 10px;border-radius:99px;background:var(--bg)}
+  .status{font-size:13px;color:var(--mute);margin:4px 2px 12px}
+  .status.err{color:var(--warn)}
+  .svc{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center}
+  .svc.best{border-color:var(--accent);background:var(--accent-soft)}
+  .name{font-weight:700;font-size:17px}
+  .badge{font-size:11px;font-weight:700;background:var(--accent);color:#fff;border-radius:99px;padding:2px 8px;margin-left:6px;vertical-align:2px}
+  .price{font-size:24px;font-weight:700;text-align:right;letter-spacing:-.02em}
+  .price small{display:block;font-size:12px;font-weight:500;color:var(--mute);letter-spacing:0}
+  .meta{grid-column:1/-1;font-size:13px;color:var(--mute)}
+  .actions{grid-column:1/-1;display:flex;gap:8px;align-items:center}
+  .actions input{max-width:130px}
+  a.open{display:inline-block;text-decoration:none;color:var(--ink);border:1px solid var(--line);background:#fff;border-radius:10px;padding:10px 14px;font-weight:600}
+  .types{grid-column:1/-1;font-size:13px;color:var(--mute)}
+  .types span{display:inline-block;margin-right:12px}
+  footer{color:var(--mute);font-size:12px;margin-top:18px}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>Which ride?</h1>
+  <p class="sub">Lyft is priced live. For the others, tap Open, read the price in their app, and type it in.</p>
+
+  <div class="card">
+    <div class="field">
+      <label for="from">Pickup</label>
+      <div class="row">
+        <input id="from" type="text" placeholder="Address or place" autocomplete="off">
+        <button id="loc" type="button" title="Use my location" aria-label="Use my location">📍</button>
+      </div>
+      <div class="chips" id="fromChips"></div>
+    </div>
+    <div class="field">
+      <label for="to">Drop-off</label>
+      <input id="to" type="text" placeholder="Address or place" autocomplete="off">
+      <div class="chips" id="toChips"></div>
+    </div>
+    <div class="row">
+      <button id="saveFrom" type="button">Save pickup</button>
+      <button id="saveTo" type="button">Save drop-off</button>
+      <button id="swap" type="button">⇅ Swap</button>
+    </div>
+    <button id="go" class="primary" type="button">Compare prices</button>
+  </div>
+
+  <div id="status" class="status"></div>
+  <div id="results"></div>
+
+  <footer>Waymo only serves part of the inner loop, and prices change by the minute. Lyft shows its estimated range; type in the others at the time you check them.</footer>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const SERVICES = [
+    { id: 'uber',    name: 'Uber' },
+    { id: 'waymo',   name: 'Waymo' },
+    { id: 'empower', name: 'Empower' },
+  ];
+  const state = { from: null, to: null, lyft: null, lyftStatus: 'idle', manual: {}, checkedAt: null };
+
+  // ---------- saved places ----------
+  const load = () => { try { return JSON.parse(localStorage.getItem('rc_places') || '[]'); } catch { return []; } };
+  const store = (v) => { try { localStorage.setItem('rc_places', JSON.stringify(v)); } catch {} };
+  function renderChips() {
+    for (const [wrap, input] of [['fromChips', 'from'], ['toChips', 'to']]) {
+      const el = $(wrap); el.textContent = '';
+      for (const p of load()) {
+        const b = document.createElement('button');
+        b.className = 'chip'; b.type = 'button'; b.textContent = p.label;
+        b.onclick = () => { $(input).value = p.label; state[input] = p; };
+        b.oncontextmenu = (e) => { e.preventDefault(); store(load().filter((x) => x.label !== p.label)); renderChips(); };
+        el.appendChild(b);
+      }
+    }
+  }
+  async function savePlace(inputId) {
+    const text = $(inputId).value.trim();
+    if (!text) return;
+    const place = state[inputId] && state[inputId].label === text ? state[inputId] : await geocode(text);
+    if (!place) return say('Could not find that address to save.', true);
+    const list = load().filter((x) => x.label !== place.label);
+    list.push(place); store(list); renderChips();
+    say(`Saved "${place.label}". Long-press a saved place to remove it.`);
+  }
+
+  // ---------- geocoding (OpenStreetMap Nominatim, biased to Houston) ----------
+  async function geocode(q) {
+    const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=us' +
+      '&viewbox=-96.2,30.3,-94.7,29.2&q=' + encodeURIComponent(q);
+    const res = await fetch(url, { headers: { Accept: 'application/json' } });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data.length) return null;
+    return { label: q, lat: Number(data[0].lat), lng: Number(data[0].lon) };
+  }
+
+  $('loc').onclick = () => {
+    if (!navigator.geolocation) return say('Location is not available here.', true);
+    say('Getting your location…');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        state.from = { label: 'My location', lat: pos.coords.latitude, lng: pos.coords.longitude };
+        $('from').value = 'My location'; say('');
+      },
+      () => say('Location permission was denied.', true),
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
+
+  // ---------- helpers ----------
+  function say(msg, isErr) { const s = $('status'); s.textContent = msg; s.className = 'status' + (isErr ? ' err' : ''); }
+  const money = (n) => '$' + n.toFixed(2).replace(/\.00$/, '');
+  const timeStr = (d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+  function links(from, to) {
+    const f = `${from.lat},${from.lng}`;
+    return {
+      uber: `https://m.uber.com/ul/?action=setPickup&pickup[latitude]=${from.lat}&pickup[longitude]=${from.lng}` +
+            `&dropoff[latitude]=${to.lat}&dropoff[longitude]=${to.lng}`,
+      lyft: `https://lyft.com/ride?id=lyft&pickup[latitude]=${from.lat}&pickup[longitude]=${from.lng}` +
+            `&destination[latitude]=${to.lat}&destination[longitude]=${to.lng}`,
+    };
+  }
+
+  // ---------- compare ----------
+  async function compare() {
+    const fromText = $('from').value.trim(), toText = $('to').value.trim();
+    if (!fromText || !toText) return say('Enter a pickup and a drop-off.', true);
+    $('go').disabled = true; say('Finding addresses…'); $('results').textContent = '';
+    try {
+      if (!state.from || state.from.label !== fromText) state.from = await geocode(fromText);
+      if (!state.to || state.to.label !== toText) state.to = await geocode(toText);
+      if (!state.from || !state.to) { say('Could not find one of those addresses. Try adding the city or zip.', true); return; }
+
+      state.manual = {}; state.lyft = null; state.lyftStatus = 'loading';
+      state.checkedAt = new Date();
+      render();
+      say('Checking Lyft…');
+      try {
+        const q = new URLSearchParams({ slat: state.from.lat, slng: state.from.lng, elat: state.to.lat, elng: state.to.lng });
+        const res = await fetch('/api/lyft?' + q);
+        if (res.status === 501) state.lyftStatus = 'unconfigured';
+        else if (!res.ok) state.lyftStatus = 'error';
+        else { state.lyft = await res.json(); state.lyftStatus = 'ok'; state.checkedAt = new Date(state.lyft.fetchedAt); }
+      } catch { state.lyftStatus = 'error'; }
+      say(state.lyftStatus === 'ok' ? `Lyft checked at ${timeStr(state.checkedAt)}.` :
+          state.lyftStatus === 'unconfigured' ? 'Lyft live pricing is not set up yet; type its price in below.' :
+          'Could not reach Lyft pricing; type its price in below.', state.lyftStatus !== 'ok');
+      render();
+    } finally { $('go').disabled = false; }
+  }
+
+  function lyftEntry() {
+    if (state.lyftStatus === 'ok' && state.lyft) {
+      const std = state.lyft.estimates.find((e) => e.type === 'lyft') || state.lyft.estimates[0];
+      if (std) return { price: (std.min + std.max) / 2, min: std.min, max: std.max, live: true, std };
+    }
+    const m = state.manual.lyft;
+    return m ? { price: m, live: false } : null;
+  }
+
+  function render() {
+    const out = $('results'); out.textContent = '';
+    if (!state.from || !state.to) return;
+    const L = links(state.from, state.to);
+    const rows = [];
+    const ly = lyftEntry();
+    rows.push({ id: 'lyft', name: 'Lyft', entry: ly, href: L.lyft, live: state.lyftStatus === 'ok', loading: state.lyftStatus === 'loading' });
+    for (const s of SERVICES) {
+      const v = state.manual[s.id];
+      rows.push({ id: s.id, name: s.name, entry: v ? { price: v, live: false } : null, href: L[s.id] || null });
+    }
+    const priced = rows.filter((r) => r.entry).sort((a, b) => a.entry.price - b.entry.price);
+    const bestId = priced.length >= 2 ? priced[0].id : null;
+    const order = [...priced, ...rows.filter((r) => !r.entry)];
+
+    for (const r of order) {
+      const card = document.createElement('div');
+      card.className = 'card svc' + (r.id === bestId ? ' best' : '');
+
+      const name = document.createElement('div'); name.className = 'name'; name.textContent = r.name;
+      if (r.id === bestId) { const b = document.createElement('span'); b.className = 'badge'; b.textContent = 'CHEAPEST'; name.appendChild(b); }
+      card.appendChild(name);
+
+      const price = document.createElement('div'); price.className = 'price';
+      if (r.entry) {
+        if (r.entry.live) {
+          price.textContent = `${money(r.entry.min)}–${money(r.entry.max)}`;
+          const sm = document.createElement('small'); sm.textContent = 'live estimate'; price.appendChild(sm);
+        } else {
+          price.textContent = money(r.entry.price);
+          const sm = document.createElement('small'); sm.textContent = 'entered by you'; price.appendChild(sm);
+        }
+      } else {
+        price.textContent = r.loading ? '…' : '—';
+      }
+      card.appendChild(price);
+
+      if (r.id === 'lyft' && r.entry && r.entry.live) {
+        const std = r.entry.std;
+        const meta = document.createElement('div'); meta.className = 'meta';
+        const bits = [];
+        if (std.miles) bits.push(`${std.miles.toFixed(1)} mi`);
+        if (std.seconds) bits.push(`${Math.round(std.seconds / 60)} min`);
+        if (std.surgePct && std.surgePct !== '0%') bits.push(`Prime Time +${std.surgePct}`);
+        meta.textContent = bits.join(' · ');
+        if (bits.length) card.appendChild(meta);
+        const others = state.lyft.estimates.filter((e) => e !== std);
+        if (others.length) {
+          const t = document.createElement('div'); t.className = 'types';
+          for (const e of others) { const s = document.createElement('span'); s.textContent = `${e.name} ${money(e.min)}–${money(e.max)}`; t.appendChild(s); }
+          card.appendChild(t);
+        }
+      }
+
+      const actions = document.createElement('div'); actions.className = 'actions';
+      if (r.href) { const a = document.createElement('a'); a.className = 'open'; a.href = r.href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = `Open ${r.name}`; actions.appendChild(a); }
+      else { const note = document.createElement('span'); note.className = 'meta'; note.textContent = `Open the ${r.name} app`; actions.appendChild(note); }
+      if (!(r.id === 'lyft' && r.entry && r.entry.live)) {
+        const inp = document.createElement('input'); inp.type = 'number'; inp.inputMode = 'decimal'; inp.step = '0.01'; inp.min = '0';
+        inp.placeholder = 'Price $'; inp.setAttribute('aria-label', `${r.name} price`);
+        if (state.manual[r.id]) inp.value = state.manual[r.id];
+        inp.onchange = () => { const n = parseFloat(inp.value); if (n > 0) state.manual[r.id] = n; else delete state.manual[r.id]; render(); };
+        actions.appendChild(inp);
+      }
+      card.appendChild(actions);
+      out.appendChild(card);
+    }
+  }
+
+  $('go').onclick = compare;
+  $('swap').onclick = () => { [$('from').value, $('to').value] = [$('to').value, $('from').value]; [state.from, state.to] = [state.to, state.from]; };
+  $('saveFrom').onclick = () => savePlace('from');
+  $('saveTo').onclick = () => savePlace('to');
+  for (const id of ['from', 'to']) {
+    $(id).addEventListener('input', () => { state[id] = null; });
+    $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') compare(); });
+  }
+  renderChips();
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  // exposed for testing
+  window.__rc = { state, render, lyftEntry };
+})();
+</script>
+</body>
+</html>
