@@ -180,6 +180,28 @@
   .rec span{display:block;font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .rec:active{background:var(--bg)}
 
+  .guide{display:none;background:#fff;border:1.5px solid var(--line);border-radius:20px;padding:14px;margin:6px 0 12px}
+  .guide.show{display:block;animation:rise .5s var(--ease) both}
+  .guide .gt{font-weight:800;font-size:15.5px;letter-spacing:-.01em}
+  .guide .gd{color:var(--mute);font-size:13px;margin:3px 0 10px}
+  .grow{display:flex;gap:8px;flex-wrap:wrap}
+  .gbtn{border:0;border-radius:14px;background:var(--ink);color:#fff;font:inherit;font-weight:700;font-size:14px;padding:11px 14px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px;transition:transform .2s var(--ease)}
+  .gbtn.ghost{background:var(--bg);color:var(--ink)}
+  .gbtn:active{transform:scale(.96)}
+  .guide details{margin-top:12px;font-size:12.5px;color:var(--mute)}
+  .guide summary{cursor:pointer;font-weight:700;color:var(--ink)}
+  .guide ol{padding-left:18px;margin:8px 0 0;display:flex;flex-direction:column;gap:6px}
+  .guide code{background:var(--bg);border-radius:6px;padding:1px 5px;font-size:12px;word-break:break-all}
+  .guide p{margin:8px 0 0}
+  .row.cur{box-shadow:0 0 0 2px var(--g)}
+  .sub.stale{color:#b4540a;font-weight:600}
+  .hero .warn{margin-top:8px;font-size:12.5px;font-weight:600;color:#ffd9a8}
+  .cands{grid-column:1/-1;display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .cands .cl{font-size:11.5px;color:var(--mute);font-weight:600}
+  .cand{border:1.5px solid var(--line);background:#fff;border-radius:99px;padding:5px 11px;font:inherit;font-weight:700;font-size:13px;cursor:pointer}
+  .cand.on{background:var(--g);border-color:var(--g);color:#fff}
+  .shotbtn{margin-left:auto;width:40px;height:40px;border-radius:12px;background:var(--bg);display:grid;place-items:center;color:var(--ink);cursor:pointer;flex:none}
+  .shotbtn svg{width:19px;height:19px}
   .hidden{display:none!important}
   @media (prefers-reduced-motion:reduce){
     *,*:before,*:after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}
@@ -229,9 +251,10 @@
     <button class="cta" id="go" type="button"><span id="goTxt">Compare prices</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span class="sp"></span></button>
     <div class="status" id="status" role="status" aria-live="polite"></div>
 
+    <section class="guide" id="guide"></section>
     <section class="hero" id="hero" aria-live="polite"></section>
     <div class="list" id="list"></div>
-    <p class="note hidden" id="note">Prices marked ~ are rough estimates from your trip distance and time, not real quotes. Type the real price from each app to get the true cheapest. Lyft is compared at the middle of its range. Waymo only serves part of the inner loop.</p>
+    <p class="note hidden" id="note">Prices marked ~ are rough estimates from your trip distance and time, not real quotes. Type or scan the real price from each app to get the true cheapest. Lyft is compared at the middle of its range. Waymo only serves part of the inner loop.</p>
 
     <section class="recents" id="recents"></section>
   </main>
@@ -256,7 +279,7 @@
   const HOU = [29.7604, -95.3698];
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const state = { from: null, to: null, active: null, lyft: null, lyftStatus: 'idle', tier: 'std',
-    manual: { std: {}, xl: {} }, searched: false, first: true, counted: new Set(), busy: false, route: null };
+    manual: { std: {}, xl: {} }, searched: false, first: true, counted: new Set(), busy: false, route: null, times: { std: {}, xl: {} }, cands: { std: {}, xl: {} }, guide: null, focusAfter: null };
 
   const ls = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
   const lset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
@@ -516,7 +539,7 @@
   });
 
   /* ================= compare ================= */
-  async function compare() {
+  async function compare(opts = {}) {
     if (state.busy) return;
     hideSugg();
     const ft = $('from').value.trim(), tt = $('to').value.trim();
@@ -529,7 +552,8 @@
       if (!state.from || !state.to) { say('Could not find one of those places. Pick from the suggestions or tap the map.', true); return; }
       fit();
       pushRecent(state.from, state.to);
-      state.manual = { std: {}, xl: {} }; state.lyft = null; state.lyftStatus = 'loading'; state.counted = new Set();
+      if (!opts.keep) { state.manual = { std: {}, xl: {} }; state.times = { std: {}, xl: {} }; state.cands = { std: {}, xl: {} }; state.guide = null; }
+      state.lyft = null; state.lyftStatus = 'loading'; state.counted = new Set();
       state.searched = true; state.first = true;
       renderRecents(); render();
       $('list').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
@@ -557,6 +581,103 @@
     const k = RATES[state.tier], raw = k.base + k.mi * mi + k.min * mn + k.fee;
     return Math.round(Math.max(k.floor, raw) * MULT[id] * 100) / 100;
   }
+  const AGE_LIMIT = 5 * 60000;
+  const ageMin = (id) => { const t = state.times[state.tier][id]; return t ? Math.floor((Date.now() - t) / 60000) : null; };
+  const isStale = (id) => { const t = state.times[state.tier][id]; return !!t && Date.now() - t > AGE_LIMIT; };
+  const agoText = (m) => (m < 1 ? 'just now' : m + ' min ago');
+  const CAM_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.3"/></svg>';
+
+  function parsePrices(text) {
+    const out = [], add = (v) => { if (v >= 3 && v <= 500 && !out.includes(v)) out.push(v); };
+    let m; const re = /\$\s?(\d{1,3}(?:\.\d{1,2})?)/g;
+    while ((m = re.exec(text))) add(parseFloat(m[1]));
+    if (!out.length) { const re2 = /\b(\d{1,3}\.\d{2})\b/g; while ((m = re2.exec(text))) add(parseFloat(m[1])); }
+    return out;
+  }
+  function setManual(id, n, cands) {
+    const t = state.tier;
+    if (n > 0) { state.manual[t][id] = n; state.times[t][id] = Date.now(); state.cands[t][id] = cands && cands.length > 1 ? cands : null; }
+    else { delete state.manual[t][id]; delete state.times[t][id]; delete state.cands[t][id]; }
+    state.first = false;
+    const g = state.guide;
+    if (n > 0 && g && g.queue[g.i] === id) { g.i++; if (g.i >= g.queue.length) { state.guide = null; say('All prices are in. The cheapest is on top.'); } }
+    render(); buzz(8);
+  }
+
+  /* ---- screenshot reading (on-device OCR) ---- */
+  let tessP = null;
+  function loadTess() {
+    if (window.Tesseract) return Promise.resolve();
+    if (tessP) return tessP;
+    tessP = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'; sc.onload = res; sc.onerror = () => { tessP = null; rej(new Error('load')); }; document.head.appendChild(sc); });
+    return tessP;
+  }
+  async function toCanvas(file) {
+    const bmp = await createImageBitmap(file), k = Math.min(1, 1400 / bmp.width), c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); return c;
+  }
+  async function readShot(id, file) {
+    say('Reading screenshot… the first time can take a few seconds.');
+    try {
+      await loadTess(); const c = await toCanvas(file), r = await Tesseract.recognize(c, 'eng'), vals = parsePrices(r.data.text || '');
+      if (!vals.length) { say('Could not find a price in that screenshot. Try a clearer one, or type it.', true); return; }
+      setManual(id, vals[0], vals);
+      say(vals.length > 1 ? `Found ${vals.length} prices and used the first. Tap another under ${SVC[id].name} if it is wrong.` : 'Price read. Check it looks right.');
+    } catch { say('Could not read that screenshot. Type the price instead.', true); }
+  }
+
+  /* ---- guided check + Shortcuts ---- */
+  function guideQueue() { return ORDER.filter((id) => !(state.tier === 'xl' && !SVC[id].xl) && !(id === 'lyft' && state.lyftStatus === 'ok')); }
+  function focusCur() {
+    const g = state.guide; if (!g) return;
+    const t = $('list').querySelector(`.row[data-id="${g.queue[g.i]}"] .money input`);
+    if (t) { t.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' }); try { t.focus(); } catch {} }
+  }
+  function backUrl() {
+    const f = state.from, t = state.to;
+    return `${location.origin}${location.pathname}?v=1&from=${f.lat.toFixed(6)},${f.lng.toFixed(6)}&to=${t.lat.toFixed(6)},${t.lng.toFixed(6)}&fl=${encodeURIComponent(f.label)}&tl=${encodeURIComponent(t.label)}&tier=${state.tier}&`;
+  }
+  function runShortcut() {
+    if (!(state.from && state.to)) return;
+    const LK = links(state.from, state.to), payload = { uber: LK.uber, lyft: LK.lyft, back: backUrl() };
+    say('Starting your Which Ride Check shortcut…');
+    location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent('Which Ride Check') + '&input=text&text=' + encodeURIComponent(JSON.stringify(payload));
+  }
+  const HOWTO = '<details><summary>Set up the Shortcut (one time, about 10 minutes)</summary><ol>' +
+    '<li>Open the <b>Shortcuts</b> app, tap <b>+</b>, and name it exactly <code>Which Ride Check</code>.</li>' +
+    '<li>Add <b>Get Dictionary from Input</b>, then <b>Set Variable</b> named <code>trip</code>.</li>' +
+    '<li>Add <b>Get Dictionary Value</b> (key <code>uber</code>, from <code>trip</code>), then <b>Open URLs</b>.</li>' +
+    '<li>Add <b>Wait</b> 10 seconds, then <b>Take Screenshot</b>, then <b>Extract Text from Image</b>.</li>' +
+    '<li>Add <b>Match Text</b> with the pattern <code>\\$\\d+(\\.\\d\\d)?</code>, then <b>Combine Text</b> with a custom separator <code>,</code>, then <b>URL Encode</b>, then <b>Set Variable</b> named <code>uberText</code>.</li>' +
+    '<li>Repeat the last three steps with key <code>lyft</code> and a variable named <code>lyftText</code>.</li>' +
+    '<li>Add <b>Get Dictionary Value</b> (key <code>back</code>, from <code>trip</code>). Then add a <b>Text</b> action containing that value followed by <code>uber=</code> + <i>uberText</i> + <code>&amp;lyft=</code> + <i>lyftText</i>, and finish with <b>Open URLs</b>.</li></ol>' +
+    '<p>It only reads what is on screen, so it works for Uber and Lyft (their links pre-fill your trip). Waymo and Empower cannot be pre-filled. If a price looks wrong, tap the other prices it found under that ride.</p></details>';
+
+  function renderGuide() {
+    const el = $('guide'); el.textContent = '';
+    if (!state.searched) { el.className = 'guide'; return; }
+    el.className = 'guide show';
+    const g = state.guide, LK = links(state.from, state.to);
+    if (!g) {
+      const row = h('div', 'grow'), b1 = h('button', 'gbtn', 'Start price check'), b2 = h('button', 'gbtn ghost', 'Auto-check with Shortcuts');
+      b1.type = 'button'; b2.type = 'button';
+      b1.onclick = () => { state.guide = { queue: guideQueue(), i: 0 }; render(); $('guide').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }); };
+      b2.onclick = runShortcut; row.append(b1, b2);
+      el.append(h('div', 'gt', 'Get the real prices'), h('div', 'gd', 'Walk through each app with your trip ready, or let a Shortcut grab Uber and Lyft for you.'), row);
+      const wrap = h('div'); wrap.innerHTML = HOWTO; el.appendChild(wrap.firstChild);
+      return;
+    }
+    const id = g.queue[g.i], name = tier_name(id), href = id === 'lyft' ? LK.lyft : id === 'uber' ? LK.uber : null, row = h('div', 'grow');
+    el.append(h('div', 'gt', `Step ${g.i + 1} of ${g.queue.length}: ${name}`), h('div', 'gd', href ? `Open ${SVC[id].name}, find the price for your trip, then come back. The price box will be ready.` : `Open the ${SVC[id].name} app and enter your trip, then come back and type its price.`));
+    if (href) { const a = h('a', 'gbtn', 'Open ' + SVC[id].name); a.href = href; a.target = '_blank'; a.rel = 'noopener'; row.appendChild(a); }
+    const sk = h('button', 'gbtn ghost', 'Skip'), st = h('button', 'gbtn ghost', 'Stop');
+    sk.type = 'button'; st.type = 'button';
+    sk.onclick = () => { g.i++; if (g.i >= g.queue.length) state.guide = null; render(); setTimeout(focusCur, 50); };
+    st.onclick = () => { state.guide = null; render(); };
+    row.append(sk, st); el.appendChild(row);
+  }
+  const tier_name = (id) => (state.tier === 'xl' && SVC[id].xl ? SVC[id].xl : SVC[id].name);
+
   function entry(id) {
     const tier = state.tier;
     if (id === 'lyft' && state.lyftStatus === 'ok' && state.lyft) {
@@ -571,7 +692,7 @@
 
   function render() {
     const list = $('list'), hero = $('hero');
-    if (!state.searched) { list.textContent = ''; hero.className = 'hero'; $('note').classList.add('hidden'); return; }
+    if (!state.searched) { list.textContent = ''; hero.className = 'hero'; $('note').classList.add('hidden'); $('guide').className = 'guide'; return; }
     const tier = state.tier, LK = links(state.from, state.to);
     const before = {}; list.querySelectorAll('.row').forEach((r) => { before[r.dataset.id] = r.getBoundingClientRect().top; });
 
@@ -590,6 +711,7 @@
       const big = h('div', 'big'); big.textContent = `${tier === 'xl' && best.s.xl ? best.s.xl : best.s.name} · `; const bp = h('span', null, (best.entry.est ? '~' : '') + money(best.entry.price)); big.appendChild(bp);
       const sv = h('div', 'save'); sv.append(anyEst ? 'About ' : 'That is ', h('b', null, saved >= 0.005 ? money(saved) + ' less' : 'the same'), ` than ${next.s.name}` + (anyEst ? '. Type real prices to confirm.' : ''));
       hero.append(big, sv);
+      if (priced.slice(0, 2).some((r) => !r.entry.est && !r.entry.live && isStale(r.id))) hero.append(h('div', 'warn', 'Some prices are over 5 minutes old. Recheck before you book.'));
       const key = 'hero:' + best.id + best.entry.price;
       if (!best.entry.est && !state.counted.has(key)) { state.counted.add(key); countUp(bp, best.entry.price, money); }
     } else if (priced.length === 1 && state.lyftStatus !== 'loading') {
@@ -601,7 +723,7 @@
     list.textContent = ''; list.classList.toggle('still', !state.first);
     order.forEach((r, i) => {
       const { id, s, entry: en } = r;
-      const row = h('article', 'row' + (best && best.id === id ? ' best' : '') + (r.unavailable ? ' dim' : '') + (en && en.est ? ' estrow' : '')); row.dataset.id = id; row.style.setProperty('--i', i);
+      const row = h('article', 'row' + (best && best.id === id ? ' best' : '') + (r.unavailable ? ' dim' : '') + (en && en.est ? ' estrow' : '') + (state.guide && state.guide.queue[state.guide.i] === id ? ' cur' : '')); row.dataset.id = id; row.style.setProperty('--i', i);
       const badge = h('div', 'badge', s.letter); badge.style.background = s.color;
       if (id === 'lyft' && en && en.live) { const b = h('span'); b.innerHTML = SVG_BOLT; badge.appendChild(b.firstChild); }
       const info = h('div'); const nm = h('div', 'nm', tier === 'xl' && s.xl ? s.xl : s.name);
@@ -615,7 +737,11 @@
         if (e.surgePct && e.surgePct !== '0%') bits.push('Prime Time +' + e.surgePct);
         sub.textContent = bits.length ? 'Live · ' + bits.join(' · ') : 'Live estimate';
       } else if (en && en.est) sub.textContent = 'Rough estimate · type the real price';
-      else if (en) sub.textContent = 'Price you entered';
+      else if (en) {
+        const m = ageMin(id), st = isStale(id);
+        sub.textContent = m == null ? 'Price you entered' : 'Entered ' + agoText(m) + (st ? ' · may have changed' : '');
+        if (st) sub.classList.add('stale');
+      }
       else sub.textContent = 'Open the app, then add its price';
       info.append(nm, sub);
 
@@ -650,14 +776,25 @@
             state.focusAfter = nxt || null; inp.blur();
             setTimeout(() => { if (state.focusAfter) { const t = $('list').querySelector(`.row[data-id="${state.focusAfter}"] .money input`); state.focusAfter = null; t && t.focus(); } }, 60);
           };
-          inp.onchange = () => { const n = parseFloat(inp.value); if (n > 0) state.manual[tier][id] = n; else delete state.manual[tier][id]; state.first = false; render(); buzz(8); };
+          inp.onchange = () => { const n = parseFloat(inp.value); setManual(id, n > 0 ? n : 0); };
           wrap.appendChild(inp); act.appendChild(wrap);
+          const shot = h('label', 'shotbtn'); shot.title = 'Read ' + s.name + ' price from a screenshot'; shot.setAttribute('aria-label', 'Read ' + s.name + ' price from a screenshot'); shot.innerHTML = CAM_SVG;
+          const fi = document.createElement('input'); fi.type = 'file'; fi.accept = 'image/*'; fi.hidden = true;
+          fi.onchange = () => { if (fi.files[0]) readShot(id, fi.files[0]); };
+          shot.appendChild(fi); act.appendChild(shot);
         } else act.appendChild(h('span', 'more', 'Live from Lyft'));
         row.appendChild(act);
+        const cl = state.cands[tier][id];
+        if (cl && state.manual[tier][id]) {
+          const cw = h('div', 'cands'); cw.append(h('span', 'cl', 'Other prices found:'));
+          cl.forEach((v) => { const b = h('button', 'cand' + (v === state.manual[tier][id] ? ' on' : ''), money(v)); b.type = 'button'; b.onclick = () => setManual(id, v, cl); cw.appendChild(b); });
+          row.appendChild(cw);
+        }
       }
       list.appendChild(row);
     });
     $('note').classList.remove('hidden');
+    renderGuide();
 
     if (!state.first && !reduce) {
       list.querySelectorAll('.row').forEach((r) => {
@@ -697,9 +834,29 @@
       if (suggItems.length && suggFor === id) choose(id, suggItems[0]); else { e.target.blur(); if ($('from').value && $('to').value) compare(); }
     });
   }
-  initMap(); renderChips(); renderRecents(); hint();
+  async function applyParams() {
+    const q = new URLSearchParams(location.search);
+    if (!q.get('from') || !q.get('to')) return;
+    const pt = (v, l) => { const [a, b] = (v || '').split(',').map(Number); return isFinite(a) && isFinite(b) ? { label: l, lat: a, lng: b } : null; };
+    const f = pt(q.get('from'), q.get('fl') || 'Pickup'), t = pt(q.get('to'), q.get('tl') || 'Drop-off');
+    if (!f || !t) return;
+    if (q.get('tier') === 'xl') document.querySelector('#seg button[data-t="xl"]').click();
+    setPoint('from', f, { fit: false }); setPoint('to', t);
+    const tier = state.tier, now = Date.now();
+    for (const id of ORDER) {
+      const raw = q.get(id); if (!raw) continue;
+      const vals = parsePrices(raw);
+      if (vals.length) { state.manual[tier][id] = vals[0]; state.times[tier][id] = now; state.cands[tier][id] = vals.length > 1 ? vals : null; }
+    }
+    try { history.replaceState(null, '', location.pathname); } catch {}
+    await compare({ keep: true });
+    say('Prices loaded from your Shortcut. Check they look right.');
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.guide) setTimeout(focusCur, 400); });
+  setInterval(() => { if (!state.searched) return; const a = document.activeElement; if (a && a.closest && a.closest('#list')) return; state.first = false; render(); }, 30000);
+  initMap(); renderChips(); renderRecents(); hint(); applyParams();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-  window.__rc = { state, render, setPoint, dropPin, map: () => map };
+  window.__rc = { state, render, setPoint, dropPin, setManual, parsePrices, map: () => map };
 })();
 </script>
 </body>
