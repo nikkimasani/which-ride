@@ -182,6 +182,18 @@
 
   .guide{display:none;background:#fff;border:1.5px solid var(--line);border-radius:20px;padding:14px;margin:6px 0 12px}
   .guide.show{display:block;animation:rise .5s var(--ease) both}
+
+  /* ---------- quick-launch dock ---------- */
+  .dock{position:fixed;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translate(-50%,120%);width:min(496px,calc(100% - 24px));z-index:900;
+    display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px;background:var(--ink);border-radius:24px;box-shadow:0 14px 34px rgba(13,31,23,.38);
+    transition:transform .6s var(--ease);pointer-events:none}
+  .dock.show{transform:translate(-50%,0);pointer-events:auto}
+  .dk{border:0;background:transparent;color:#fff;font:inherit;text-decoration:none;display:flex;flex-direction:column;align-items:center;gap:5px;padding:7px 2px 6px;border-radius:16px;cursor:pointer;transition:transform .2s var(--ease),background .2s}
+  .dk:active{transform:scale(.92);background:rgba(255,255,255,.1)}
+  .dk b{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:15px;font-weight:800;color:#fff;border:2px solid rgba(255,255,255,.85)}
+  .dk span{font-size:11.5px;font-weight:700;letter-spacing:-.01em}
+  .dk em{font-style:normal;font-size:9.5px;font-weight:600;opacity:.62;margin-top:-3px}
+  .pad-dock .sheet{padding-bottom:110px}
   .guide .gt{font-weight:800;font-size:15.5px;letter-spacing:-.01em}
   .guide .gd{color:var(--mute);font-size:13px;margin:3px 0 10px}
   .grow{display:flex;gap:8px;flex-wrap:wrap}
@@ -258,6 +270,7 @@
 
     <section class="recents" id="recents"></section>
   </main>
+  <nav class="dock" id="dock" aria-label="Open a ride app"></nav>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -626,6 +639,38 @@
     } catch { say('Could not read that screenshot. Type the price instead.', true); }
   }
 
+
+  /* ---- quick-launch dock ---- */
+  const STORE = { waymo: 'https://apps.apple.com/app/id1343524838', empower: 'https://apps.apple.com/app/id1454849875' };
+  async function copyDest() {
+    const t = state.to && state.to.label; if (!t) return false;
+    try { await navigator.clipboard.writeText(t); return true; } catch { return false; }
+  }
+  function renderDock() {
+    const d = $('dock'); d.textContent = '';
+    document.body.classList.toggle('pad-dock', !!state.searched);
+    d.classList.toggle('show', !!state.searched);
+    if (!state.searched) return;
+    const LK = links(state.from, state.to);
+    ORDER.forEach((id) => {
+      const s = SVC[id], pre = id === 'uber' || id === 'lyft';
+      const el = h(pre ? 'a' : 'button', 'dk');
+      const b = h('b', null, s.letter); b.style.background = s.color === '#0d1f17' ? '#2a3a31' : s.color;
+      el.append(b, h('span', null, s.name), h('em', null, pre ? 'trip ready' : 'copies drop-off'));
+      el.setAttribute('aria-label', 'Open ' + s.name);
+      if (pre) { el.href = LK[id]; el.target = '_blank'; el.rel = 'noopener'; }
+      else {
+        el.type = 'button';
+        el.onclick = async () => {
+          const ok = await copyDest();
+          say(ok ? `Drop-off copied. Paste it in ${s.name}, then come back for the price.` : `Open ${s.name} and enter your trip, then come back.`);
+          setTimeout(() => { location.href = STORE[id]; }, ok ? 350 : 0);
+        };
+      }
+      d.appendChild(el);
+    });
+  }
+
   /* ---- guided check + Shortcuts ---- */
   function guideQueue() { return ORDER.filter((id) => !(state.tier === 'xl' && !SVC[id].xl) && !(id === 'lyft' && state.lyftStatus === 'ok')); }
   function focusCur() {
@@ -639,7 +684,7 @@
   }
   function runShortcut() {
     if (!(state.from && state.to)) return;
-    const LK = links(state.from, state.to), payload = { uber: LK.uber, lyft: LK.lyft, back: backUrl() };
+    const LK = links(state.from, state.to), payload = { uber: LK.uber, lyft: LK.lyft, dest: state.to.label, back: backUrl() };
     say('Starting your Which Ride Check shortcut…');
     location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent('Which Ride Check') + '&input=text&text=' + encodeURIComponent(JSON.stringify(payload));
   }
@@ -650,10 +695,13 @@
     '<li>Add <b>Wait</b> 10 seconds, then <b>Take Screenshot</b>, then <b>Extract Text from Image</b>.</li>' +
     '<li>Add <b>Match Text</b> with the pattern <code>\\$\\d+(\\.\\d\\d)?</code>, then <b>Combine Text</b> with a custom separator <code>,</code>, then <b>URL Encode</b>, then <b>Set Variable</b> named <code>uberText</code>.</li>' +
     '<li>Repeat the last three steps with key <code>lyft</code> and a variable named <code>lyftText</code>.</li>' +
-    '<li>Add <b>Get Dictionary Value</b> (key <code>back</code>, from <code>trip</code>). Then add a <b>Text</b> action containing that value followed by <code>uber=</code> + <i>uberText</i> + <code>&amp;lyft=</code> + <i>lyftText</i>, and finish with <b>Open URLs</b>.</li></ol>' +
-    '<p>It only reads what is on screen, so it works for Uber and Lyft (their links pre-fill your trip). Waymo and Empower cannot be pre-filled. If a price looks wrong, tap the other prices it found under that ride.</p></details>';
+    '<li><b>Waymo and Empower (optional):</b> add <b>Get Dictionary Value</b> (key <code>dest</code>) then <b>Copy to Clipboard</b>, so your drop-off is ready to paste. Add <b>Open App</b> and pick <b>Waymo</b>. Add <b>Wait</b> 25 seconds (time to paste the drop-off and see the price), then <b>Take Screenshot</b>, <b>Extract Text from Image</b>, <b>Match Text</b>, <b>Combine Text</b> with <code>,</code>, <b>URL Encode</b>, <b>Set Variable</b> <code>waymoText</code>. Repeat with <b>Open App</b> &#8594; <b>Empower</b> and <code>empowerText</code>.</li>' +
+    '<li>Add <b>Get Dictionary Value</b> (key <code>back</code>, from <code>trip</code>). Then add a <b>Text</b> action containing that value followed by <code>uber=</code> + <i>uberText</i> + <code>&amp;lyft=</code> + <i>lyftText</i> + <code>&amp;waymo=</code> + <i>waymoText</i> + <code>&amp;empower=</code> + <i>empowerText</i> (leave out any ride you skipped), and finish with <b>Open URLs</b>.</li>' +
+    '<li><b>One-tap start:</b> in the Shortcuts app, tap the shortcut&#8217;s <b>&#8943;</b> &#8594; <b>Share</b> &#8594; <b>Add to Home Screen</b>. Also open this page in Safari and use <b>Share</b> &#8594; <b>Add to Home Screen</b> so Which Ride opens like an app.</li></ol>' +
+    '<p>Uber and Lyft links pre-fill your trip. Waymo and Empower cannot be pre-filled, so the shortcut opens them and copies your drop-off for pasting. The bar at the bottom of the page does the same by hand: Uber and Lyft open with your trip, Waymo and Empower copy your drop-off and open their App Store page (tap <b>Open</b> there). If a price looks wrong, tap the other prices it found under that ride.</p></details>';
 
   function renderGuide() {
+    renderDock();
     const el = $('guide'); el.textContent = '';
     if (!state.searched) { el.className = 'guide'; return; }
     el.className = 'guide show';
@@ -692,7 +740,7 @@
 
   function render() {
     const list = $('list'), hero = $('hero');
-    if (!state.searched) { list.textContent = ''; hero.className = 'hero'; $('note').classList.add('hidden'); $('guide').className = 'guide'; return; }
+    if (!state.searched) { list.textContent = ''; hero.className = 'hero'; $('note').classList.add('hidden'); $('guide').className = 'guide'; renderDock(); return; }
     const tier = state.tier, LK = links(state.from, state.to);
     const before = {}; list.querySelectorAll('.row').forEach((r) => { before[r.dataset.id] = r.getBoundingClientRect().top; });
 
