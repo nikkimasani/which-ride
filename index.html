@@ -642,14 +642,16 @@
 
   /* ---- quick-launch dock ---- */
   const STORE = { waymo: 'https://apps.apple.com/app/id1343524838', empower: 'https://apps.apple.com/app/id1454849875' };
-  async function copyDest() {
+  function copyDest() {
     const t = state.to && state.to.label; if (!t) return false;
-    try { await navigator.clipboard.writeText(t); return true; } catch { return false; }
+    let ok = false;
+    try { const ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0'; document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, t.length); ok = document.execCommand('copy'); ta.remove(); } catch {}
+    try { if (navigator.clipboard) navigator.clipboard.writeText(t).catch(() => {}); } catch {}
+    return ok;
   }
-  async function launchStore(id) {
-    const ok = await copyDest(), n = SVC[id].name;
-    say(ok ? `Drop-off copied. Paste it in ${n}, then come back for the price.` : `Open ${n} and enter your trip, then come back.`);
-    setTimeout(() => { location.href = STORE[id]; }, ok ? 350 : 0);
+  /* Runs inside the tap itself; the link then opens by normal navigation. */
+  function launchStore(id) {
+    copyDest(); say(`Drop-off copied. Paste it in ${SVC[id].name}, then come back for the price.`);
   }
   function renderDock() {
     const d = $('dock'); d.textContent = '';
@@ -659,15 +661,12 @@
     const LK = links(state.from, state.to);
     ORDER.forEach((id) => {
       const s = SVC[id], pre = id === 'uber' || id === 'lyft';
-      const el = h(pre ? 'a' : 'button', 'dk');
+      const el = h('a', 'dk');
       const b = h('b', null, s.letter); b.style.background = s.color === '#0d1f17' ? '#2a3a31' : s.color;
       el.append(b, h('span', null, s.name), h('em', null, pre ? 'trip ready' : 'copies drop-off'));
       el.setAttribute('aria-label', 'Open ' + s.name);
-      if (pre) { el.href = LK[id]; el.target = '_blank'; el.rel = 'noopener'; }
-      else {
-        el.type = 'button';
-        el.onclick = () => launchStore(id);
-      }
+      el.href = pre ? LK[id] : STORE[id]; el.target = '_blank'; el.rel = 'noopener';
+      if (!pre) el.addEventListener('click', () => launchStore(id));
       d.appendChild(el);
     });
   }
@@ -812,7 +811,7 @@
       if (!r.unavailable) {
         const act = h('div', 'act'), href = id === 'lyft' ? LK.lyft : id === 'uber' ? LK.uber : null;
         if (href) { const a = h('a', 'open'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.append('Open ' + s.name); const sp = h('span'); sp.innerHTML = SVG_ARROW; a.appendChild(sp.firstChild); act.appendChild(a); }
-        else { const b = h('button', 'open', 'Open ' + s.name); b.type = 'button'; b.onclick = () => launchStore(id); const sp = h('span'); sp.innerHTML = SVG_ARROW; b.appendChild(sp.firstChild); act.appendChild(b); }
+        else { const a = h('a', 'open'); a.href = STORE[id]; a.target = '_blank'; a.rel = 'noopener'; a.addEventListener('click', () => launchStore(id)); a.append('Open ' + s.name); const sp = h('span'); sp.innerHTML = SVG_ARROW; a.appendChild(sp.firstChild); act.appendChild(a); }
         if (!(en && en.live)) {
           const wrap = h('label', 'money'); wrap.append(h('span', null, '$'));
           const inp = document.createElement('input'); inp.type = 'number'; inp.inputMode = 'decimal'; inp.step = '0.01'; inp.min = '0'; inp.placeholder = en && en.est ? en.price.toFixed(2) : '0.00'; inp.enterKeyHint = 'next';
